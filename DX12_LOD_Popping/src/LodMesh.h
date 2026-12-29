@@ -1,10 +1,10 @@
 #pragma once
 // =====================================================================================
-//  LOD メッシュの生成
+//  木の LOD メッシュの生成
 //
-//  正二十面体を細分割した球を変形させて、1 つの形につき 5 段階のメッシュを作る。
-//  細分割で増える頂点は必ず「粗いメッシュの辺の中点」なので、各頂点が粗いメッシュの
-//  どこへ移動すればよいか (ジオモーフィングの移動先) を正確に求められる。
+//  LOD0 は枝と 1 万枚以上の葉を持つ木、LOD4 は角ばった塊 3 つと Y 字の幹だけの木になる。
+//  どの LOD の頂点にも「1 段粗い LOD のどこへ移動すればよいか」を持たせてあり、
+//  ジオモーフィングで動かし切ると、粗い LOD と完全に同じ見た目になる。
 // =====================================================================================
 
 #include "LodSelector.h"
@@ -13,14 +13,19 @@
 #include <cstdint>
 #include <vector>
 
-constexpr int kShapeCount = 3; // 0 = 岩, 1 = うね (カボチャ形), 2 = とげ
+constexpr int kShapeCount = 3; // 枝ぶりの違う 3 種類の木
+
+// 木は根元が原点。大きさ 1 のときの中心の高さ (LOD の距離はここから測る)
+constexpr float kTreeCenterHeight = 1.5f;
 
 struct Vertex
 {
     DirectX::XMFLOAT3 position;
     DirectX::XMFLOAT3 normal;
-    DirectX::XMFLOAT3 morphPosition; // 1 段粗い LOD の面上での位置
+    DirectX::XMFLOAT3 color;
+    DirectX::XMFLOAT3 morphPosition; // 1 段粗い LOD での位置、法線、色
     DirectX::XMFLOAT3 morphNormal;
+    DirectX::XMFLOAT3 morphColor;
 };
 
 struct MeshRange

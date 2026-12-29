@@ -4,8 +4,10 @@ struct VSInput
 {
     float3 position : POSITION;
     float3 normal : NORMAL;
-    float3 morphPosition : MORPHPOSITION; // 1 段粗い LOD の面上での位置
+    float3 color : COLOR;
+    float3 morphPosition : MORPHPOSITION; // 1 段粗い LOD での位置、法線、色
     float3 morphNormal : MORPHNORMAL;
+    float3 morphColor : MORPHCOLOR;
     uint instanceId : SV_InstanceID;
 };
 
@@ -22,13 +24,13 @@ ObjectVSOutput main(VSInput input)
     InstanceData inst = instances[index];
 
     // ---- ジオモーフィング ----
-    // morph = 1 のとき、形も法線も 1 段粗い LOD と完全に一致する。
+    // morph = 1 のとき、形も法線も色も 1 段粗い LOD と完全に一致する。
     // その瞬間にメッシュを差し替えるので、切り替わりが見えない。
     float3 local = lerp(input.position, input.morphPosition, inst.morph);
     float3 normal = lerp(input.normal, input.morphNormal, inst.morph);
 
     ObjectVSOutput o;
-    o.localPos = local;
+    o.color = lerp(input.color, input.morphColor, inst.morph);
     o.normal = RotateY(normal, inst.yaw); // 補間結果を一致させるため、正規化はピクセルシェーダーで行う
     o.worldPos = RotateY(local, inst.yaw) * inst.scale + inst.position;
     o.instance = index;

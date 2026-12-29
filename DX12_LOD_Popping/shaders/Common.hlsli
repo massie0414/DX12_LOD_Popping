@@ -30,7 +30,7 @@ struct InstanceData
     float morph;    // ジオモーフィング: 0 = この LOD の形, 1 = 1 段粗い LOD の形
     float fade;     // クロスフェードの進み具合 (0..1)
     float fadeMode; // 0 = なし, 1 = 消えていく側, 2 = 現れる側
-    float3 albedo;
+    float3 tint;   // 木ごとの色のばらつき
     float flash;    // ポップした直後の強調表示 (1 -> 0)
     float3 lodColor;
     uint shape;
@@ -41,7 +41,7 @@ struct ObjectVSOutput
 {
     float4 position : SV_Position;
     float3 worldPos : WORLDPOS;
-    float3 localPos : LOCALPOS;
+    float3 color : COLOR;
     float3 normal : NORMAL;
     nointerpolation uint instance : INSTANCE;
 };
@@ -51,7 +51,7 @@ static const float3 kSunColor = float3(1.75, 1.58, 1.32);
 float3 SkyColor(float3 dir)
 {
     float h = saturate(dir.y);
-    float3 c = lerp(float3(0.62, 0.72, 0.82), float3(0.13, 0.30, 0.60), pow(h, 0.55));
+    float3 c = lerp(float3(0.58, 0.72, 0.88), float3(0.08, 0.24, 0.62), pow(h, 0.55));
     return c + kSunColor * 0.25 * pow(saturate(dot(dir, sunDir)), 64.0);
 }
 
@@ -69,15 +69,26 @@ float3 ToDisplay(float3 c)
     return pow(saturate(c), 1.0 / 2.2);
 }
 
-// 地面の色。shadow = 1 で日なた、0 で影
+float GroundNoise(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float4 h = frac(sin(float4(dot(i, float2(127.1, 311.7)), dot(i + float2(1, 0), float2(127.1, 311.7)),
+                               dot(i + float2(0, 1), float2(127.1, 311.7)), dot(i + 1.0, float2(127.1, 311.7)))) * 43758.5453);
+    return lerp(lerp(h.x, h.y, f.x), lerp(h.z, h.w, f.x), f.y);
+}
+
+// 草地の色。shadow = 1 で日なた、0 で影
 float3 GroundColor(float3 worldPos, float shadow)
 {
-    // 2m 間隔の格子。画素より細かくなる距離では自然に消す
-    float2 g = worldPos.xz * 0.5;
-    float2 w = max(fwidth(g), 1e-5);
-    float2 l = abs(frac(g - 0.5) - 0.5) / w;
-    float lineMask = (1.0 - saturate(min(l.x, l.y) - 0.3)) * saturate(1.0 - max(w.x, w.y) * 4.0);
-    float3 albedo = lerp(float3(0.23, 0.27, 0.19), float3(0.15, 0.18, 0.13), lineMask * 0.7);
+    // 大小のノイズを重ねる。画素より細かくなる距離では平均値に近づける
+    float2 p = worldPos.xz;
+    float width = max(max(fwidth(p.x), fwidth(p.y)), 1e-5);
+    float patches = GroundNoise(p * 0.35) * 0.6 + GroundNoise(p * 1.7) * 0.4;
+    float blades = lerp(0.5, GroundNoise(p * float2(26.0, 9.0)), saturate(1.0 - width * 14.0));
+    float3 albedo = lerp(float3(0.13, 0.22, 0.045), float3(0.27, 0.34, 0.08), patches);
+    albedo *= 0.6 + 0.8 * blades;
     float3 light = kSunColor * sunDir.y * shadow + float3(0.24, 0.31, 0.42);
     return ApplyFog(albedo * light, worldPos);
 }

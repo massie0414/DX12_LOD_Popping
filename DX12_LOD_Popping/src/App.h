@@ -65,11 +65,16 @@ private:
 
     struct Object
     {
-        DirectX::XMFLOAT3 position;
+        DirectX::XMFLOAT3 position; // 根元
         float scale;
         float yaw;
-        DirectX::XMFLOAT3 albedo;
+        DirectX::XMFLOAT3 tint;
         int shape;
+
+        DirectX::XMVECTOR Center() const
+        {
+            return DirectX::XMVectorSet(position.x, position.y + kTreeCenterHeight * scale, position.z, 0.0f);
+        }
     };
 
     // ---- HLSL (Common.hlsli / HudPS.hlsl) と同じ並びにする ----
@@ -90,7 +95,7 @@ private:
         float morph;
         float fade;
         float fadeMode;
-        DirectX::XMFLOAT3 albedo;
+        DirectX::XMFLOAT3 tint;
         float flash;
         DirectX::XMFLOAT3 lodColor;
         uint32_t shape;
@@ -188,7 +193,7 @@ private:
     float m_motionPhase = 0.0f;
     float m_speed = 1.0f;
 
-    std::vector<Object> m_objects; // 先頭が注目物体
+    std::vector<Object> m_objects; // 先頭が注目する木
     View m_views[2];
 
     // D3D12

@@ -26,8 +26,8 @@ namespace
 constexpr float kFovY = XMConvertToRadians(45.0f);
 constexpr float kNearZ = 0.1f;
 constexpr float kFarZ = 600.0f;
-constexpr float kNearestDistance = 7.0f; // 自動カメラが注目物体に近づく / 離れる範囲 (m)
-constexpr float kFarthestDistance = 58.0f;
+constexpr float kNearestDistance = 6.5f; // 自動カメラが注目する木に近づく / 離れる範囲 (m)
+constexpr float kFarthestDistance = 66.0f;
 constexpr float kAutoPeriod = 26.0f; // 自動カメラが 1 往復する秒数
 constexpr float kFlashSeconds = 0.4f;
 constexpr UINT kConstantSlot = 256; // 定数バッファの 1 スロット (ビュー 2 つ + HUD)
@@ -282,8 +282,9 @@ void App::CreatePipelines()
                                  false, D3D12_CULL_MODE_NONE, false);
     m_shadowPso = CreatePipeline(objectVs, { g_ShadowPS, sizeof(g_ShadowPS) }, true, true, false,
                                  D3D12_CULL_MODE_NONE, false);
-    m_objectPso = CreatePipeline(objectVs, objectPs, true, true, false, D3D12_CULL_MODE_BACK, false);
-    m_wirePso = CreatePipeline(objectVs, objectPs, true, true, true, D3D12_CULL_MODE_BACK, false);
+    // 葉は 1 枚の板なので、裏側も描く
+    m_objectPso = CreatePipeline(objectVs, objectPs, true, true, false, D3D12_CULL_MODE_NONE, false);
+    m_wirePso = CreatePipeline(objectVs, objectPs, true, true, true, D3D12_CULL_MODE_NONE, false);
     m_hudPso = CreatePipeline({ g_HudVS, sizeof(g_HudVS) }, { g_HudPS, sizeof(g_HudPS) }, false, false, false,
                               D3D12_CULL_MODE_NONE, true);
 }
@@ -297,9 +298,13 @@ ComPtr<ID3D12PipelineState> App::CreatePipeline(const D3D12_SHADER_BYTECODE& vs,
           D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
         { "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, normal),
           D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        { "COLOR", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, color),
+          D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
         { "MORPHPOSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, morphPosition),
           D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
         { "MORPHNORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, morphNormal),
+          D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        { "MORPHCOLOR", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(Vertex, morphColor),
           D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
     };
 
@@ -449,32 +454,30 @@ void App::OnResize(int width, int height)
 // =====================================================================================
 void App::BuildScene()
 {
-    const XMFLOAT3 albedos[kShapeCount] = { { 0.46f, 0.42f, 0.37f }, { 0.72f, 0.36f, 0.12f }, { 0.22f, 0.45f, 0.42f } };
     m_objects.clear();
-
-    auto add = [&](float x, float z, float scale, float yaw, int shape, float tint) {
-        const XMFLOAT3& a = albedos[shape];
-        // 少しだけ地面に埋める
-        m_objects.push_back({ { x, scale * 0.82f, z }, scale, yaw, { a.x * tint, a.y * tint, a.z * tint }, shape });
+    auto add = [&](float x, float z, float scale, float yaw, int shape, const XMFLOAT3& tint) {
+        m_objects.push_back({ { x, 0.0f, z }, scale, yaw, tint, shape });
     };
+    const XMFLOAT3 white = { 1.0f, 1.0f, 1.0f };
 
-    // 先頭は注目物体。自動カメラはこの物体に向かって動く
-    add(0.0f, 0.0f, 1.6f, 0.4f, 2, 1.0f);
+    // 先頭は注目する木。自動カメラはこの木に向かって動く
+    add(0.0f, 0.0f, 1.6f, 0.0f, 0, white);
     if (m_opt.crowd)
     {
         std::mt19937 rng(20240607u);
         // 標準ライブラリの実装に左右されないよう、乱数は自前で 0..1 に変換する
         auto random = [&](float a, float b) { return Lerp(a, b, static_cast<float>(rng() % 10000u) / 10000.0f); };
-        for (int iz = 0; iz < 30; ++iz)
+        for (int iz = 0; iz < 20; ++iz)
         {
-            for (int ix = -8; ix <= 8; ++ix)
+            for (int ix = -7; ix <= 7; ++ix)
             {
-                const float x = static_cast<float>(ix) * 4.2f + random(-1.0f, 1.0f);
-                const float z = -58.0f + static_cast<float>(iz) * 4.4f + random(-1.0f, 1.0f);
-                const float scale = random(0.75f, 1.45f);
+                const float x = static_cast<float>(ix) * 7.0f + random(-1.6f, 1.6f);
+                const float z = -60.0f + static_cast<float>(iz) * 7.0f + random(-1.6f, 1.6f);
+                const float scale = random(1.0f, 1.8f);
                 const float yaw = random(0.0f, XM_2PI);
                 const int shape = static_cast<int>(rng() % kShapeCount);
-                const float tint = random(0.75f, 1.25f);
+                const float light = random(0.8f, 1.15f);
+                const XMFLOAT3 tint = { light * random(0.8f, 1.2f), light, light * random(0.8f, 1.2f) };
                 if (ix != 0) // 中央はカメラの通り道
                 {
                     add(x, z, scale, yaw, shape, tint);
@@ -484,8 +487,8 @@ void App::BuildScene()
     }
     else
     {
-        add(-4.4f, 0.0f, 1.6f, 0.0f, 0, 1.0f);
-        add(4.4f, 0.0f, 1.6f, 0.0f, 1, 1.0f);
+        add(-6.2f, 0.0f, 1.6f, 0.0f, 1, white);
+        add(6.2f, 0.0f, 1.6f, 0.0f, 2, white);
     }
     ResetLodStates();
 }
@@ -503,16 +506,16 @@ void App::ResetLodStates()
 float App::FocusLodDistance() const
 {
     const Object& o = m_objects[0];
-    return XMVectorGetX(XMVector3Length(XMLoadFloat3(&o.position) - XMLoadFloat3(&m_cameraPos))) / o.scale;
+    return XMVectorGetX(XMVector3Length(o.Center() - XMLoadFloat3(&m_cameraPos))) / o.scale;
 }
 
-// 注目物体までの「LOD 判定用の距離」が lodDistance になる位置へカメラを置く
+// 注目する木までの「LOD 判定用の距離」が lodDistance になる位置へカメラを置く
 void App::PlaceCameraAtFocusDistance(float lodDistance)
 {
     const Object& o = m_objects[0];
     const float cameraHeight = 2.1f;
     const float d = lodDistance * o.scale;
-    const float dy = cameraHeight - o.position.y;
+    const float dy = cameraHeight - XMVectorGetY(o.Center());
     const float dz = std::sqrt(std::max(0.01f, d * d - dy * dy));
     m_cameraPos = { o.position.x, cameraHeight, o.position.z - dz };
     m_cameraYaw = 0.0f;
@@ -678,7 +681,7 @@ void App::PrepareView(int viewIndex, Frame& frame, UINT& cursor, float dt)
     {
         const Object& o = m_objects[i];
         LodState& state = view.states[i];
-        const XMVECTOR position = XMLoadFloat3(&o.position);
+        const XMVECTOR position = o.Center();
         const float distance = XMVectorGetX(XMVector3Length(position - XMLoadFloat3(&m_cameraPos))) / o.scale;
 
         // 画面外の物体も状態は更新する (画面に入った瞬間に古い LOD が見えないように)
@@ -693,7 +696,7 @@ void App::PrepareView(int viewIndex, Frame& frame, UINT& cursor, float dt)
         for (const XMVECTOR& plane : planes)
         {
             // 影の長さも含めた、余裕のある半径で判定する
-            visible = visible && XMVectorGetX(XMPlaneDotCoord(plane, position)) > -o.scale * 2.4f;
+            visible = visible && XMVectorGetX(XMPlaneDotCoord(plane, position)) > -o.scale * 4.2f;
         }
         if (!visible)
         {
@@ -706,7 +709,7 @@ void App::PrepareView(int viewIndex, Frame& frame, UINT& cursor, float dt)
         data.position = o.position;
         data.scale = o.scale;
         data.yaw = o.yaw;
-        data.albedo = o.albedo;
+        data.tint = o.tint;
         data.flash = m_opt.flash ? state.flash : 0.0f;
         data.lodColor = kLodColors[lod.lod];
         data.shape = static_cast<uint32_t>(o.shape);
@@ -1103,7 +1106,7 @@ void App::BuildHud(HudConstants& constants)
     m_hud.Flush();
 }
 
-// 注目物体 (中央のとげ) の距離と LOD の境界を帯グラフで示す
+// 注目する木 (中央) の距離と LOD の境界を帯グラフで示す
 void App::DrawLodBar(int x, int y, int width, int height)
 {
     const float maxDistance = std::max(kFarthestDistance / m_objects[0].scale, m_opt.lod.Boundary(kLodCount - 2) * 1.15f);
@@ -1119,7 +1122,7 @@ void App::DrawLodBar(int x, int y, int width, int height)
     const int fontSize = std::max(9, height * 14 / 16);
     m_hud.SetFont(fontSize, false);
     m_hud.DrawText(x, y - height * 22 / 16,
-                   Format(L"中央の物体までの距離 (距離 ÷ 大きさ): %.1f    LOD%d", current, m_views[0].focus.lod), kTextColor);
+                   Format(L"中央の木までの距離 (距離 ÷ 大きさ): %.1f    LOD%d", current, m_views[0].focus.lod), kTextColor);
     if (usesBand)
     {
         const std::wstring note = L"明るい部分 = 移行区間 (クロスフェード / モーフィング)";

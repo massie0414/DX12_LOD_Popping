@@ -11,16 +11,14 @@ float4 main(ObjectVSOutput input) : SV_Target
     }
 
     float3 n = normalize(input.normal);
-    float3 v = normalize(cameraPos - input.worldPos);
-    float3 h = normalize(v + sunDir);
+    float3 albedo = input.color * inst.tint;
+    float luminance = dot(input.color, float3(0.3, 0.6, 0.1));
+    albedo = lerp(albedo, inst.lodColor * saturate(luminance * 2.5 + 0.15), showLodColor * 0.9);
 
-    float3 albedo = lerp(inst.albedo, inst.lodColor, showLodColor * 0.85);
-    // 中心から遠い (出っ張った) 部分ほど明るくして、形の違いを見やすくする
-    albedo *= lerp(0.55, 1.15, saturate((length(input.localPos) - 0.65) / 0.6));
-
-    float3 ambient = lerp(float3(0.12, 0.12, 0.09), float3(0.26, 0.33, 0.44), n.y * 0.5 + 0.5);
-    float3 color = albedo * (kSunColor * saturate(dot(n, sunDir)) + ambient);
-    color += kSunColor * 0.12 * pow(saturate(dot(n, h)), 40.0) * saturate(dot(n, sunDir) * 4.0);
+    // 葉は光を通すので、太陽に背を向けた面にも少し光を回り込ませる
+    float diffuse = saturate(dot(n, sunDir) * 0.8 + 0.2);
+    float3 ambient = lerp(float3(0.14, 0.15, 0.08), float3(0.30, 0.38, 0.50), n.y * 0.5 + 0.5);
+    float3 color = albedo * (kSunColor * 1.35 * diffuse + ambient);
     color = ApplyFog(color, input.worldPos);
 
     // ポップした物体を赤く光らせる

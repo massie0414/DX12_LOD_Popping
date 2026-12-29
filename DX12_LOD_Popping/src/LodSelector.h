@@ -18,7 +18,7 @@ constexpr int kLodMethodCount = 4;
 
 struct LodSettings
 {
-    float distanceScale = 0.6f; // 境界距離の倍率。小さいほど近くで粗くなり、ポッピングが目立つ
+    float distanceScale = 0.8f; // 境界距離の倍率。小さいほど近くで粗くなり、ポッピングが目立つ
     float blendBand = 0.35f;    // 境界の手前のうち、クロスフェード / モーフィングに使う割合
     float hysteresis = 0.08f;   // 境界の遊び (±8%)
 
